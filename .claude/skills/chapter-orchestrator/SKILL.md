@@ -1,6 +1,6 @@
 ---
 name: chapter-orchestrator
-description: 개편 장 하나(강의노트 .qmd + 슬라이드 -slides.qmd + 허브 등록)를 워커 에이전트에 나눠 맡기고 관문마다 결과를 검증하는 오케스트레이터 절차. 오케스트레이터는 Fable 5.1 medium, 워커는 Opus 5.5 xhigh(.claude/agents/ 정의)가 기본이다. "13장 만들어줘", "새 장 노트와 슬라이드 생성", "장 개편 파이프라인 돌려줘", "오케스트레이터로 진행" 요청에 사용.
+description: 개편 장 하나(강의노트 .qmd + 슬라이드 -slides.qmd + 허브 등록)를 워커 에이전트에 나눠 맡기고 관문마다 결과를 검증하는 오케스트레이터 절차. 오케스트레이터는 Fable 5.2 medium, 워커는 Opus 5.5 xhigh(.claude/agents/ 정의)가 기본이다. "13장 만들어줘", "새 장 노트와 슬라이드 생성", "장 개편 파이프라인 돌려줘", "오케스트레이터로 진행" 요청에 사용.
 argument-hint: <새 장 번호> <장 키> [출처 현행 장 파일] 예) 13 data-visualization 11-data-visualization.Rmd
 ---
 
@@ -12,7 +12,7 @@ argument-hint: <새 장 번호> <장 키> [출처 현행 장 파일] 예) 13 dat
 
 | 역할 | 모델 | effort | 정의 위치 | 하는 일 |
 |---|---|---|---|---|
-| 오케스트레이터 | Claude Fable 5.1 | medium | 메인 세션 (`/model fable`, `/effort medium`) | 단계 나누기, 워커 호출, 관문 검증, 강사 결정 사항 수집, 최종 보고 |
+| 오케스트레이터 | Claude Fable 5.2 | medium | 메인 세션 (`/model fable`, `/effort medium`) | 단계 나누기, 워커 호출, 관문 검증, 강사 결정 사항 수집, 최종 보고 |
 | `lecture-auditor` | Claude Opus 5.5 | xhigh | `.claude/agents/lecture-auditor.md` | 출처 현행 장 감사 보고서 (`audit-chapter` 스킬) |
 | `lecture-planner` | Claude Opus 5.5 | xhigh | `.claude/agents/lecture-planner.md` | 장 설계서: 절 구조, 이전 판 예제·그림 재사용 대응표, 새 자료 명세, AI 절 과제, 슬라이드 분량 |
 | `lecture-note-writer` | Claude Opus 5.5 | xhigh | `.claude/agents/lecture-note-writer.md` | 연습 자료 생성, `<장>.qmd` 집필, 렌더 자체 검증 |
@@ -183,3 +183,13 @@ argument-hint: <새 장 번호> <장 키> [출처 현행 장 파일] 예) 13 dat
 - `student-ai` 가 되묻거나 도구를 쓰려 한다 → 응답을 버리고 같은 프롬프트를 한 번 더 보낸다. 두 번째도 실패하면 그 절을 "직접 실행해 보자" 로 바꾼다. 응답을 손보지 않는다.
 - 렌더 중 `dataset/pulse.feather`, `output/*.Rdata` 가 바뀐다 → `git checkout -- <파일>` 로 되돌리고 보고에 적는다.
 - 세션이 끊겼다 → `upgrade/plans/<장 키>-status.md` 와 산출물 존재 여부로 끝난 단계를 판단하고 이어서 한다. 워커 맥락은 사라지므로 새 호출에는 앞 단계 보고 요약을 다시 넣는다.
+
+## 7. 수정 작업에도 같은 세 층 구조 (강사 지시 2026-12-08)
+
+새 장을 만들 때뿐 아니라 **기존 개편 장을 고치는 작업**(동기 보강, 흐름 복원, 문구 정리)도 세 층으로 나눈다.
+
+1. **작성 워커**: `lecture-note-writer`(노트), `lecture-slides-writer`(슬라이드). 오케스트레이터가 쓴 명세(`upgrade/plans/<장 키>-rework-<날짜>.md`)대로 고치고 기록 파일을 남긴다.
+2. **검증 워커**: `lecture-reviewer`. 작성 워커가 끝난 원고를 명세와 대조해 발견 목록(`upgrade/plans/<장 키>-rework-<날짜>-review-note.md`, `-review-slides.md`)만 쓴다. 고치지 않는다. 검수 항목: 명세 이행 여부(새 소절·수치·낱말), 본문 수치와 렌더 출력의 일치, 작업 규칙 11, 절 참조 형식, 슬라이드 규칙, 노트와 슬라이드의 수치·용어 일치. 치명·중요 발견은 작성 워커에 돌려 고치게 한다(최대 2회).
+3. **오케스트레이터 최종 검정**: 검수가 끝난 뒤 오케스트레이터가 직접 명령을 실행해 확인한다. 렌더 종료 코드, `slides-check.R` 측정값, 금지어 `grep`, 절 참조 `grep`, 두 파일의 공통 수치 대조, 헤딩 ID 보존(`git diff` 에서 `{#sec-` 삭제 줄 0), `git status` 로 의도치 않은 변경 확인. 이 확인을 거친 뒤에만 CLAUDE.md 갱신과 커밋을 한다.
+
+작성 워커와 검증 워커는 같은 호출에 섞지 않는다. 작성 워커의 자체 검증(렌더, grep)은 검증 워커를 대신하지 않는다.
